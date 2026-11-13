@@ -33,5 +33,4 @@ dependencyResolutionManagement {
 
 include(":androidApp")
 include(":shared")
-include(":service")
 include(":core-util")

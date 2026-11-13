@@ -5,6 +5,7 @@
 xcuserdata
 !src/**/build/
 local.properties
+secrets.properties
 .idea
 .DS_Store
 captures
@@ -17,3 +18,4 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+iosApp/Configuration/Secrets.xcconfig

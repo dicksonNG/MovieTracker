@@ -6,8 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import com.example.movietracker.di.initKoin
-import org.koin.android.ext.koin.androidContext
+import com.example.movietracker.presentation.moviedetail.MovieDetailContent
+import com.example.movietracker.presentation.movielist.MovieListContent
+import com.example.movietracker.presentation.preview.PreviewData
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,8 +21,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Preview
+/** Stateless: renders the Discover screen from fake data (no Koin, Room or Ktor). */
+@Preview(showBackground = true)
 @Composable
 fun AppAndroidPreview() {
-    App()
+    MovieListContent(uiState = PreviewData.listContent, onAction = {}, onMovieClick = {})
+}
+
+@Preview(showBackground = true)
+@Composable
+fun MovieDetailPreview() {
+    MovieDetailContent(uiState = PreviewData.detailContent, onAction = {}, onBack = {})
 }

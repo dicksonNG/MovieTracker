@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.konan.properties.Properties
+import kotlin.apply
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -24,13 +26,24 @@ dependencies {
 android {
     namespace = "com.example.movietracker"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    val localProperties = Properties().apply {
+        val localPropertiesFile = rootProject.file("secrets.properties")
+        if (localPropertiesFile.exists()) {
+            localPropertiesFile.inputStream().use { load(it) }
+        }
+    }
+    val apiKey = localProperties.getProperty("TMDB_API_KEY") ?: "\"\""
 
+    buildFeatures{
+        buildConfig = true
+    }
     defaultConfig {
         applicationId = "com.example.movietracker"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String","TMDB_API_KEY","\"$apiKey\"")
     }
     packaging {
         resources {
