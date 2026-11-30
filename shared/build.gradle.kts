@@ -86,6 +86,8 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test) // runTest, TestDispatcher, Dispatchers.setMain
+            implementation(libs.ktor.client.mock)        // MockEngine: fake HTTP responses
         }
     }
 }
