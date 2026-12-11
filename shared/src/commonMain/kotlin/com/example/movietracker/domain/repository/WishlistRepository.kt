@@ -4,7 +4,7 @@ import com.example.movietracker.domain.model.Movie
 import kotlinx.coroutines.flow.Flow
 
 interface WishlistRepository {
-    /** Wishlisted movies, newest first. Fully offline. */
+    /** Wishlisted movies, newest first, each with `isWishlisted = true`. Fully offline. */
     fun observeWishlist(): Flow<List<Movie>>
 
     fun observeWishlistedIds(): Flow<Set<Int>>

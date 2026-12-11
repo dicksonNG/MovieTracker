@@ -207,6 +207,7 @@ class OfflineFirstMovieRepositoryTest {
 
         assertEquals(true, wishlist.toggle(101).getOrNull())
         assertTrue(wishlist.observeIsWishlisted(101).first())
+        assertTrue(wishlist.observeWishlist().first().single().isWishlisted)
 
         assertEquals(false, wishlist.toggle(101).getOrNull())
         assertFalse(wishlist.observeIsWishlisted(101).first())

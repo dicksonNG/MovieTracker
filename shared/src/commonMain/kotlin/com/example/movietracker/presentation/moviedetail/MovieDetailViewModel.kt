@@ -2,10 +2,8 @@ package com.example.movietracker.presentation.moviedetail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.movietracker.domain.usecase.GetMovieDetailUseCase
-import com.example.movietracker.domain.usecase.ObserveIsWishlistedUseCase
-import com.example.movietracker.domain.usecase.RefreshMovieDetailUseCase
-import com.example.movietracker.domain.usecase.ToggleWishlistUseCase
+import com.example.movietracker.domain.repository.MovieRepository
+import com.example.movietracker.domain.repository.WishlistRepository
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.presentation.common.toUiError
 import kotlinx.coroutines.Job
@@ -20,13 +18,14 @@ import kotlinx.coroutines.launch
 /**
  * Cached detail (Room) + wishlist state (Room) + network refresh status are merged with `combine`.
  * The cached movie renders immediately; the API refresh only fills in extended fields when online.
+ *
+ * No use case here: every call is a plain repository call, and the detail + wishlist merge is only
+ * needed by this screen. Extract one if another screen starts needing the same logic.
  */
 class MovieDetailViewModel(
     private val movieId: Int,
-    getMovieDetail: GetMovieDetailUseCase,
-    observeIsWishlisted: ObserveIsWishlistedUseCase,
-    private val refreshMovieDetail: RefreshMovieDetailUseCase,
-    private val toggleWishlist: ToggleWishlistUseCase,
+    private val movieRepository: MovieRepository,
+    private val wishlistRepository: WishlistRepository,
 ) : ViewModel() {
 
     private data class RefreshState(val isRefreshing: Boolean = false, val error: UiError? = null)
@@ -35,8 +34,8 @@ class MovieDetailViewModel(
     private var refreshJob: Job? = null
 
     val uiState: StateFlow<MovieDetailUiState> = combine(
-        getMovieDetail(movieId),
-        observeIsWishlisted(movieId),
+        movieRepository.observeMovieDetail(movieId),
+        wishlistRepository.observeIsWishlisted(movieId),
         refreshState,
     ) { movie, isWishlisted, refresh ->
         MovieDetailUiState(
@@ -68,7 +67,7 @@ class MovieDetailViewModel(
         refreshJob?.cancel()
         refreshState.value = RefreshState(isRefreshing = true)
         refreshJob = viewModelScope.launch {
-            val result = refreshMovieDetail(movieId)
+            val result = movieRepository.refreshMovieDetail(movieId)
             refreshState.value = RefreshState(isRefreshing = false, error = result.exceptionOrNull()?.toUiError())
         }
     }
@@ -76,7 +75,7 @@ class MovieDetailViewModel(
     private fun toggle() {
         if (uiState.value.movie == null) return
         viewModelScope.launch {
-            toggleWishlist(movieId).onFailure { error ->
+            wishlistRepository.toggle(movieId).onFailure { error ->
                 refreshState.update { it.copy(error = error.toUiError()) }
             }
         }

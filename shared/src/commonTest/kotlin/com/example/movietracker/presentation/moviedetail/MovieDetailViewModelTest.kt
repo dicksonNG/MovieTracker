@@ -1,10 +1,6 @@
 package com.example.movietracker.presentation.moviedetail
 
 import com.example.movietracker.domain.model.DataError
-import com.example.movietracker.domain.usecase.GetMovieDetailUseCase
-import com.example.movietracker.domain.usecase.ObserveIsWishlistedUseCase
-import com.example.movietracker.domain.usecase.RefreshMovieDetailUseCase
-import com.example.movietracker.domain.usecase.ToggleWishlistUseCase
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.testing.FakeMovieRepository
 import com.example.movietracker.testing.FakeWishlistRepository
@@ -29,10 +25,8 @@ class MovieDetailViewModelTest : MainDispatcherTest() {
 
     private fun createViewModel() = MovieDetailViewModel(
         movieId = movieId,
-        getMovieDetail = GetMovieDetailUseCase(movieRepo),
-        observeIsWishlisted = ObserveIsWishlistedUseCase(wishlistRepo),
-        refreshMovieDetail = RefreshMovieDetailUseCase(movieRepo),
-        toggleWishlist = ToggleWishlistUseCase(wishlistRepo),
+        movieRepository = movieRepo,
+        wishlistRepository = wishlistRepo,
     )
 
     private fun TestScope.subscribe(viewModel: MovieDetailViewModel) {

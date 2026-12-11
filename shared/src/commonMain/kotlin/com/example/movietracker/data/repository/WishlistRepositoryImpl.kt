@@ -19,7 +19,7 @@ class WishlistRepositoryImpl(
     override fun observeWishlist(): Flow<List<Movie>> =
         wishlistDao.observeWishlistMovies()
             .distinctUntilChanged()
-            .map { entities -> entities.map { it.toDomain(config.imageBaseUrl) } }
+            .map { entities -> entities.map { it.toDomain(config.imageBaseUrl).copy(isWishlisted = true) } }
 
     override fun observeWishlistedIds(): Flow<Set<Int>> =
         wishlistDao.observeWishlistedIds().map { it.toSet() }.distinctUntilChanged()

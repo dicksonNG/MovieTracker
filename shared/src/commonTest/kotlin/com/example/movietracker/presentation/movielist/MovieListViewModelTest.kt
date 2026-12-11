@@ -2,11 +2,7 @@ package com.example.movietracker.presentation.movielist
 
 import com.example.movietracker.domain.model.DataError
 import com.example.movietracker.domain.model.MovieCategory
-import com.example.movietracker.domain.usecase.LoadNextMoviesPageUseCase
-import com.example.movietracker.domain.usecase.ObserveMoviesUseCase
-import com.example.movietracker.domain.usecase.ObserveWishlistedIdsUseCase
-import com.example.movietracker.domain.usecase.RefreshMoviesUseCase
-import com.example.movietracker.domain.usecase.ToggleWishlistUseCase
+import com.example.movietracker.domain.usecase.ObserveMoviesWithWishlistUseCase
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.testing.FakeMovieRepository
 import com.example.movietracker.testing.FakeWishlistRepository
@@ -37,11 +33,9 @@ class MovieListViewModelTest : MainDispatcherTest() {
     private val wishlistRepo = FakeWishlistRepository()
 
     private fun createViewModel() = MovieListViewModel(
-        observeMovies = ObserveMoviesUseCase(movieRepo),
-        observeWishlistedIds = ObserveWishlistedIdsUseCase(wishlistRepo),
-        refreshMovies = RefreshMoviesUseCase(movieRepo),
-        loadNextMoviesPage = LoadNextMoviesPageUseCase(movieRepo),
-        toggleWishlist = ToggleWishlistUseCase(wishlistRepo),
+        observeMoviesWithWishlist = ObserveMoviesWithWishlistUseCase(movieRepo, wishlistRepo),
+        movieRepository = movieRepo,
+        wishlistRepository = wishlistRepo,
     )
 
     /**

@@ -13,15 +13,7 @@ import com.example.movietracker.data.repository.OfflineFirstMovieRepository
 import com.example.movietracker.data.repository.WishlistRepositoryImpl
 import com.example.movietracker.domain.repository.MovieRepository
 import com.example.movietracker.domain.repository.WishlistRepository
-import com.example.movietracker.domain.usecase.GetMovieDetailUseCase
-import com.example.movietracker.domain.usecase.LoadNextMoviesPageUseCase
-import com.example.movietracker.domain.usecase.ObserveIsWishlistedUseCase
-import com.example.movietracker.domain.usecase.ObserveMoviesUseCase
-import com.example.movietracker.domain.usecase.ObserveWishlistUseCase
-import com.example.movietracker.domain.usecase.ObserveWishlistedIdsUseCase
-import com.example.movietracker.domain.usecase.RefreshMovieDetailUseCase
-import com.example.movietracker.domain.usecase.RefreshMoviesUseCase
-import com.example.movietracker.domain.usecase.ToggleWishlistUseCase
+import com.example.movietracker.domain.usecase.ObserveMoviesWithWishlistUseCase
 import com.example.movietracker.presentation.moviedetail.MovieDetailViewModel
 import com.example.movietracker.presentation.movielist.MovieListViewModel
 import com.example.movietracker.presentation.wishlist.WishlistViewModel
@@ -67,15 +59,7 @@ private val dataModule = module {
 }
 
 private val domainModule = module {
-    factoryOf(::ObserveMoviesUseCase)
-    factoryOf(::RefreshMoviesUseCase)
-    factoryOf(::LoadNextMoviesPageUseCase)
-    factoryOf(::GetMovieDetailUseCase)
-    factoryOf(::RefreshMovieDetailUseCase)
-    factoryOf(::ToggleWishlistUseCase)
-    factoryOf(::ObserveWishlistUseCase)
-    factoryOf(::ObserveWishlistedIdsUseCase)
-    factoryOf(::ObserveIsWishlistedUseCase)
+    factoryOf(::ObserveMoviesWithWishlistUseCase)
 }
 
 private val presentationModule = module {
@@ -83,10 +67,8 @@ private val presentationModule = module {
     viewModel { (movieId: Int) ->
         MovieDetailViewModel(
             movieId = movieId,
-            getMovieDetail = get(),
-            observeIsWishlisted = get(),
-            refreshMovieDetail = get(),
-            toggleWishlist = get(),
+            movieRepository = get(),
+            wishlistRepository = get(),
         )
     }
     viewModelOf(::WishlistViewModel)

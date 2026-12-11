@@ -3,11 +3,9 @@ package com.example.movietracker.presentation.movielist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.movietracker.domain.model.MovieCategory
-import com.example.movietracker.domain.usecase.LoadNextMoviesPageUseCase
-import com.example.movietracker.domain.usecase.ObserveMoviesUseCase
-import com.example.movietracker.domain.usecase.ObserveWishlistedIdsUseCase
-import com.example.movietracker.domain.usecase.RefreshMoviesUseCase
-import com.example.movietracker.domain.usecase.ToggleWishlistUseCase
+import com.example.movietracker.domain.repository.MovieRepository
+import com.example.movietracker.domain.repository.WishlistRepository
+import com.example.movietracker.domain.usecase.ObserveMoviesWithWishlistUseCase
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.presentation.common.toUiError
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,16 +21,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The list comes only from Room ([ObserveMoviesUseCase]); network refreshes just update Room and
- * report success/failure into [SyncState], so an offline failure never interrupts the list stream.
+ * The list comes only from Room ([ObserveMoviesWithWishlistUseCase]); network refreshes just update
+ * Room and report success/failure into [SyncState], so an offline failure never interrupts the list.
+ *
+ * Simple pass-through calls (refresh, load more, toggle) go straight to the repositories; only the
+ * movies + wishlist merge, which is a shared business rule, lives in a use case.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MovieListViewModel(
-    private val observeMovies: ObserveMoviesUseCase,
-    observeWishlistedIds: ObserveWishlistedIdsUseCase,
-    private val refreshMovies: RefreshMoviesUseCase,
-    private val loadNextMoviesPage: LoadNextMoviesPageUseCase,
-    private val toggleWishlist: ToggleWishlistUseCase,
+    private val observeMoviesWithWishlist: ObserveMoviesWithWishlistUseCase,
+    private val movieRepository: MovieRepository,
+    private val wishlistRepository: WishlistRepository,
 ) : ViewModel() {
 
     private data class SyncState(
@@ -49,17 +48,16 @@ class MovieListViewModel(
 
     /** Category and its movies travel together so a switch never shows the old list under the new tab. */
     private val categoryMovies = selectedCategory.flatMapLatest { category ->
-        observeMovies(category).map { movies -> category to movies }
+        observeMoviesWithWishlist(category).map { movies -> category to movies }
     }
 
     val uiState: StateFlow<MovieListUiState> = combine(
         categoryMovies,
-        observeWishlistedIds(),
         syncState,
-    ) { (category, movies), wishlistedIds, sync ->
+    ) { (category, movies), sync ->
         MovieListUiState(
             selectedCategory = category,
-            movies = movies.map { it.copy(isWishlisted = it.id in wishlistedIds) },
+            movies = movies,
             isRefreshing = sync.isRefreshing,
             isLoadingMore = sync.isLoadingMore,
             canLoadMore = sync.canLoadMore,
@@ -98,7 +96,7 @@ class MovieListViewModel(
         val category = selectedCategory.value
         syncState.update { it.copy(isRefreshing = true, isLoadingMore = false, error = null) }
         refreshJob = viewModelScope.launch {
-            refreshMovies(category)
+            movieRepository.refreshMovies(category)
                 .onSuccess { hasMore ->
                     syncState.update { it.copy(isRefreshing = false, canLoadMore = hasMore) }
                 }
@@ -114,7 +112,7 @@ class MovieListViewModel(
         val category = selectedCategory.value
         syncState.update { it.copy(isLoadingMore = true) }
         loadMoreJob = viewModelScope.launch {
-            loadNextMoviesPage(category)
+            movieRepository.loadNextPage(category)
                 .onSuccess { hasMore ->
                     syncState.update { it.copy(isLoadingMore = false, canLoadMore = hasMore) }
                 }
@@ -126,7 +124,7 @@ class MovieListViewModel(
 
     private fun toggle(movieId: Int) {
         viewModelScope.launch {
-            toggleWishlist(movieId).onFailure { error ->
+            wishlistRepository.toggle(movieId).onFailure { error ->
                 syncState.update { it.copy(error = error.toUiError()) }
             }
         }
