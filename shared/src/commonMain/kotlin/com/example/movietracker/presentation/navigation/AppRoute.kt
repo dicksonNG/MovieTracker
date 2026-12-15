@@ -9,7 +9,8 @@ sealed interface AppRoute {
     data object Discover : AppRoute
 
     @Serializable
-    data object Wishlist : AppRoute
+    /** To Watch / Watched tabs. */
+    data object MyList : AppRoute
 
     @Serializable
     data class MovieDetail(val movieId: Int) : AppRoute

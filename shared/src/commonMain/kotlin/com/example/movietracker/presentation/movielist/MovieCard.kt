@@ -35,14 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.example.movietracker.domain.model.Movie
-import com.example.movietracker.presentation.common.WishlistIconButton
+import com.example.movietracker.presentation.common.SavedStatusIconButton
 import com.example.movietracker.presentation.preview.PreviewData
 
 @Composable
 fun MovieCard(
     movie: Movie,
     onClick: () -> Unit,
-    onToggleWishlist: () -> Unit,
+    onToggleToWatch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -90,9 +90,9 @@ fun MovieCard(
             shape = CircleShape,
             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
         ) {
-            WishlistIconButton(
-                isWishlisted = movie.isWishlisted,
-                onClick = onToggleWishlist,
+            SavedStatusIconButton(
+                status = movie.savedStatus,
+                onClick = onToggleToWatch,
                 tint = Color.White,
                 modifier = Modifier.size(36.dp),
             )
@@ -129,6 +129,6 @@ internal fun Double.formatRating(): String {
 @Composable
 private fun MovieCardPreview() {
     MaterialTheme {
-        MovieCard(movie = PreviewData.movies.first(), onClick = {}, onToggleWishlist = {}, modifier = Modifier.width(180.dp))
+        MovieCard(movie = PreviewData.movies.first(), onClick = {}, onToggleToWatch = {}, modifier = Modifier.width(180.dp))
     }
 }

@@ -21,7 +21,6 @@ data class MovieDetail(
     val tagline: String? = null,
     val status: String? = null,
     val homepage: String? = null,
-    val isWishlisted: Boolean = false,
 ) {
     val releaseYear: String
         get() = releaseDate?.take(4)?.takeIf { it.length == 4 } ?: "----"

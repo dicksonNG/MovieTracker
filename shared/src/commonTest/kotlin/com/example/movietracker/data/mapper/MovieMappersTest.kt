@@ -41,8 +41,8 @@ class MovieMappersTest {
         assertEquals("Neon Harbor", movie.title)
         assertEquals(7.8, movie.voteAverage)
         assertEquals("2025", movie.releaseYear)
-        // The domain model never knows it was wishlisted; the ViewModel merges that in.
-        assertFalse(movie.isWishlisted)
+        // The cached movie never knows it was saved; the user's list is merged in separately.
+        assertNull(movie.savedStatus)
     }
 
     @Test

@@ -1,12 +1,16 @@
 package com.example.movietracker.testing
 
+import com.example.movietracker.domain.model.Genre
 import com.example.movietracker.domain.model.Movie
+import com.example.movietracker.domain.model.MovieSearchFilter
+import com.example.movietracker.domain.model.RegionalWatchProviders
 import com.example.movietracker.domain.model.MovieCategory
 import com.example.movietracker.domain.model.MovieDetail
 import com.example.movietracker.domain.repository.MovieRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * A FAKE: a tiny, in-memory, hand-written implementation of the real interface.
@@ -83,4 +87,52 @@ class FakeMovieRepository : MovieRepository {
         refreshDetailGate?.await()
         return refreshDetailResult
     }
+
+    // region Watch providers
+
+    private val providers = mutableMapOf<Int, MutableStateFlow<RegionalWatchProviders?>>()
+
+    fun setWatchProviders(movieId: Int, value: RegionalWatchProviders?) {
+        providersFlow(movieId).value = value
+    }
+
+    private fun providersFlow(movieId: Int) = providers.getOrPut(movieId) { MutableStateFlow(null) }
+
+    override fun observeWatchProviders(movieId: Int): Flow<RegionalWatchProviders?> = providersFlow(movieId)
+
+    // endregion
+
+    // region Search & genres
+
+    /** Every filter the ViewModel actually sent to "Room", in order (debounce shows up here). */
+    val searchCalls = mutableListOf<MovieSearchFilter>()
+
+    /** The "database" search answers with: a simple title/status/genre match over [searchableMovies]. */
+    var searchableMovies: List<Movie> = emptyList()
+    var movieGenres: Map<Int, Set<Int>> = emptyMap()
+
+    override fun searchCachedMovies(filter: MovieSearchFilter): Flow<List<Movie>> {
+        searchCalls += filter
+        if (!filter.isActive) return flowOf(emptyList())
+        return flowOf(
+            searchableMovies.filter { movie ->
+                (filter.query.isBlank() || movie.title.contains(filter.query, ignoreCase = true)) &&
+                    (filter.genreId == null || filter.genreId in movieGenres[movie.id].orEmpty()) &&
+                    (filter.status == null || movie.savedStatus == filter.status)
+            }
+        )
+    }
+
+    val genres = MutableStateFlow<List<Genre>>(emptyList())
+    var refreshGenresResult: Result<Unit> = Result.success(Unit)
+    var refreshGenresCalls = 0
+
+    override fun observeGenres(): Flow<List<Genre>> = genres
+
+    override suspend fun refreshGenres(force: Boolean): Result<Unit> {
+        refreshGenresCalls++
+        return refreshGenresResult
+    }
+
+    // endregion
 }

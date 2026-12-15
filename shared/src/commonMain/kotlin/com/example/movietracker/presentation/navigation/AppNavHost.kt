@@ -14,7 +14,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.movietracker.presentation.moviedetail.MovieDetailRoute
 import com.example.movietracker.presentation.movielist.MovieListRoute
-import com.example.movietracker.presentation.wishlist.WishlistRoute
+import com.example.movietracker.presentation.saved.SavedMoviesRoute
 
 @Composable
 fun AppNavHost(navController: NavHostController = rememberNavController()) {
@@ -49,8 +49,8 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             composable<AppRoute.Discover> {
                 MovieListRoute(onMovieClick = openDetail)
             }
-            composable<AppRoute.Wishlist> {
-                WishlistRoute(onMovieClick = openDetail)
+            composable<AppRoute.MyList> {
+                SavedMoviesRoute(onMovieClick = openDetail)
             }
             composable<AppRoute.MovieDetail> { entry ->
                 val route = entry.toRoute<AppRoute.MovieDetail>()

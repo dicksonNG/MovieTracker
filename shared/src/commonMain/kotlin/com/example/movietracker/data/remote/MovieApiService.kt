@@ -1,5 +1,6 @@
 package com.example.movietracker.data.remote
 
+import com.example.movietracker.data.remote.dto.GenreListDto
 import com.example.movietracker.data.remote.dto.MovieDetailDto
 import com.example.movietracker.data.remote.dto.MovieDto
 import com.example.movietracker.data.remote.dto.PagedResponseDto
@@ -16,6 +17,12 @@ class MovieApiService(private val httpClient: HttpClient) {
             parameter("page", page)
         }.body()
 
+    /** The detail plus every region's watch providers, in one request. */
     suspend fun getMovieDetail(movieId: Int): MovieDetailDto =
-        httpClient.get("movie/$movieId").body()
+        httpClient.get("movie/$movieId") {
+            parameter("append_to_response", "watch/providers")
+        }.body()
+
+    suspend fun getGenres(): GenreListDto =
+        httpClient.get("genre/movie/list").body()
 }

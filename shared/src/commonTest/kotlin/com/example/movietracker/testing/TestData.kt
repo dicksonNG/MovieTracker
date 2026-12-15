@@ -1,10 +1,22 @@
 package com.example.movietracker.testing
 
+import com.example.movietracker.domain.model.RegionalWatchProviders
+import com.example.movietracker.domain.model.WatchProvider
+import com.example.movietracker.domain.model.WatchProviderType
 import com.example.movietracker.domain.model.Movie
 import com.example.movietracker.domain.model.MovieDetail
 
 /** Shared sample data so every test file doesn't rebuild the same objects. */
 object TestData {
+
+    val providers = RegionalWatchProviders(
+        region = "HK",
+        link = "https://www.themoviedb.org/movie/1/watch?locale=HK",
+        byType = mapOf(
+            WatchProviderType.FLATRATE to listOf(WatchProvider(8, "Netflix", null, 0)),
+            WatchProviderType.RENT to listOf(WatchProvider(2, "Apple TV Store", null, 9)),
+        ),
+    )
 
     fun movie(id: Int, title: String = "Movie $id") = Movie(
         id = id,

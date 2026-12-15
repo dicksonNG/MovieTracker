@@ -3,7 +3,7 @@ package com.example.movietracker.data.remote.dto
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Response of `GET /movie/{movie_id}`. */
+/** Response of `GET /movie/{movie_id}?append_to_response=watch/providers`. */
 @Serializable
 data class MovieDetailDto(
     @SerialName("id") val id: Int,
@@ -27,6 +27,8 @@ data class MovieDetailDto(
     @SerialName("budget") val budget: Long = 0,
     @SerialName("revenue") val revenue: Long = 0,
     @SerialName("genres") val genres: List<GenreDto> = emptyList(),
+    /** Present because the request asks for `append_to_response=watch/providers`. */
+    @SerialName("watch/providers") val watchProviders: WatchProvidersResponseDto? = null,
 )
 
 @Serializable

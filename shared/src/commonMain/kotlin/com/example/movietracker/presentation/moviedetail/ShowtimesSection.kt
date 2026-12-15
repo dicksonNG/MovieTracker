@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -124,12 +127,14 @@ private fun ShowtimesList(state: ShowtimesUiState.Success, onAction: (MovieDetai
             )
         }
     }
-    state.selectedDay.cinemas.forEach { CinemaCard(it) }
+    state.selectedDay.cinemas.forEach { cinema ->
+        CinemaCard(cinema = cinema, onDirections = { onAction(MovieDetailAction.OpenDirections(cinema)) })
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CinemaCard(cinema: CinemaShowtime) {
+private fun CinemaCard(cinema: CinemaShowtime, onDirections: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     ElevatedCard(
         modifier = Modifier
@@ -149,6 +154,13 @@ private fun CinemaCard(cinema: CinemaShowtime) {
                 }
             }
             cinema.address?.let { Hint(it) }
+            AssistChip(
+                onClick = onDirections,
+                label = { Text("Directions") },
+                leadingIcon = {
+                    Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+                },
+            )
             cinema.slots.groupBy { it.format }.forEach { (format, slots) ->
                 format?.let { Text(it, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

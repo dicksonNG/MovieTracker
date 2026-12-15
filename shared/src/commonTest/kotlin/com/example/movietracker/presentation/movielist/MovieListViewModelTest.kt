@@ -2,10 +2,10 @@ package com.example.movietracker.presentation.movielist
 
 import com.example.movietracker.domain.model.DataError
 import com.example.movietracker.domain.model.MovieCategory
-import com.example.movietracker.domain.usecase.ObserveMoviesWithWishlistUseCase
+import com.example.movietracker.domain.usecase.ObserveMoviesWithSavedStatusUseCase
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.testing.FakeMovieRepository
-import com.example.movietracker.testing.FakeWishlistRepository
+import com.example.movietracker.testing.FakeSavedMoviesRepository
 import com.example.movietracker.testing.MainDispatcherTest
 import com.example.movietracker.testing.TestData
 import kotlinx.coroutines.CompletableDeferred
@@ -30,12 +30,12 @@ import kotlin.test.assertTrue
 class MovieListViewModelTest : MainDispatcherTest() {
 
     private val movieRepo = FakeMovieRepository()
-    private val wishlistRepo = FakeWishlistRepository()
+    private val savedRepo = FakeSavedMoviesRepository()
 
     private fun createViewModel() = MovieListViewModel(
-        observeMoviesWithWishlist = ObserveMoviesWithWishlistUseCase(movieRepo, wishlistRepo),
+        observeMoviesWithSavedStatus = ObserveMoviesWithSavedStatusUseCase(movieRepo, savedRepo),
         movieRepository = movieRepo,
-        wishlistRepository = wishlistRepo,
+        savedMoviesRepository = savedRepo,
     )
 
     /**
@@ -95,17 +95,17 @@ class MovieListViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun `wishlist state is merged into movies and updates reactively`() = runTest {
+    fun `saved status is merged into movies and updates reactively`() = runTest {
         movieRepo.setCachedMovies(MovieCategory.POPULAR, TestData.movies)
         val viewModel = createViewModel()
         subscribe(viewModel)
-        assertTrue(viewModel.uiState.value.movies.none { it.isWishlisted })
+        assertTrue(viewModel.uiState.value.movies.none { it.isSaved })
 
-        viewModel.onAction(MovieListAction.ToggleWishlist(movieId = 2))
+        viewModel.onAction(MovieListAction.ToggleToWatch(movieId = 2))
 
-        // No manual refresh needed: `combine` re-emits when the wishlist flow changes.
-        val wishlisted = viewModel.uiState.value.movies.filter { it.isWishlisted }.map { it.id }
-        assertEquals(listOf(2), wishlisted)
+        // No manual refresh needed: `combine` re-emits when the saved-list flow changes.
+        val saved = viewModel.uiState.value.movies.filter { it.isSaved }.map { it.id }
+        assertEquals(listOf(2), saved)
     }
 
     @Test
@@ -179,15 +179,15 @@ class MovieListViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun `a failed wishlist toggle is reported as an error`() = runTest {
+    fun `a failed To Watch toggle is reported as an error`() = runTest {
         movieRepo.setCachedMovies(MovieCategory.POPULAR, TestData.movies)
-        wishlistRepo.toggleError = DataError.Unknown()
+        savedRepo.writeError = DataError.Unknown()
         val viewModel = createViewModel()
         subscribe(viewModel)
 
-        viewModel.onAction(MovieListAction.ToggleWishlist(movieId = 1))
+        viewModel.onAction(MovieListAction.ToggleToWatch(movieId = 1))
 
         assertEquals(UiError.Unknown, viewModel.uiState.value.error)
-        assertTrue(viewModel.uiState.value.movies.none { it.isWishlisted })
+        assertTrue(viewModel.uiState.value.movies.none { it.isSaved })
     }
 }

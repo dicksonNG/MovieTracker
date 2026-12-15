@@ -1,23 +1,33 @@
 package com.example.movietracker.presentation.preview
 
+import com.example.movietracker.domain.model.Genre
 import com.example.movietracker.domain.model.Movie
+import com.example.movietracker.domain.model.RegionalWatchProviders
+import com.example.movietracker.domain.model.SavedMovie
+import com.example.movietracker.domain.model.SavedState
+import com.example.movietracker.domain.model.SavedStatus
+import com.example.movietracker.domain.model.UserRating
+import com.example.movietracker.domain.model.WatchProvider
+import com.example.movietracker.domain.model.WatchProviderType
 import com.example.movietracker.domain.model.MovieCategory
 import com.example.movietracker.domain.model.MovieDetail
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.presentation.moviedetail.MovieDetailUiState
+import com.example.movietracker.presentation.moviedetail.WatchProvidersUiState
 import com.example.movietracker.presentation.moviedetail.ShowtimesUiState
 import com.example.movietracker.domain.model.CinemaShowtime
 import com.example.movietracker.domain.model.ShowtimeDay
 import com.example.movietracker.domain.model.ShowtimeSlot
 import com.example.movietracker.presentation.movielist.MovieListUiState
-import com.example.movietracker.presentation.wishlist.WishlistUiState
+import com.example.movietracker.presentation.movielist.MovieSearchUiState
+import com.example.movietracker.presentation.saved.SavedMoviesUiState
 
 /** Fake data for `@Preview`s. No Room, Ktor or Koin required. */
 object PreviewData {
 
     val movies: List<Movie> = listOf(
-        Movie(1, "Neon Harbor", "A dock worker uncovers a smuggling ring.", null, null, "2025-03-14", 7.8, 1520, isWishlisted = true),
-        Movie(2, "The Quiet Orbit", "Two astronauts drift toward an unknown signal.", null, null, "2024-11-02", 8.1, 3204),
+        Movie(1, "Neon Harbor", "A dock worker uncovers a smuggling ring.", null, null, "2025-03-14", 7.8, 1520, savedStatus = SavedStatus.TO_WATCH),
+        Movie(2, "The Quiet Orbit", "Two astronauts drift toward an unknown signal.", null, null, "2024-11-02", 8.1, 3204, savedStatus = SavedStatus.WATCHED),
         Movie(3, "Paper Lanterns", "A family reunites for one last festival.", null, null, "2023-09-21", 7.2, 870),
         Movie(4, "Undertow", "A lifeguard races a storm to save a stranded crew.", null, null, null, 6.4, 210),
     )
@@ -38,7 +48,6 @@ object PreviewData {
         genres = listOf("Thriller", "Crime", "Drama"),
         tagline = "Every light hides a shadow.",
         status = "Released",
-        isWishlisted = true,
     )
 
     val listContent = MovieListUiState(movies = movies, canLoadMore = true)
@@ -47,11 +56,41 @@ object PreviewData {
     val listOfflineEmpty = MovieListUiState(error = UiError.Offline)
     val listTopRated = listContent.copy(selectedCategory = MovieCategory.TOP_RATED)
 
-    val detailContent = MovieDetailUiState(movieId = 1, movie = movieDetail, isWishlisted = true)
+    val genres: List<Genre> = listOf(Genre(28, "Action"), Genre(18, "Drama"), Genre(53, "Thriller"), Genre(878, "Science Fiction"))
+
+    val searchActive = listContent.copy(
+        search = MovieSearchUiState(query = "harbor", selectedGenreId = 53, genres = genres, results = movies.take(1)),
+    )
+    val searchNoResults = listContent.copy(
+        search = MovieSearchUiState(query = "zzz", statusFilter = SavedStatus.WATCHED, genres = genres),
+    )
+
+    val watchProviders = RegionalWatchProviders(
+        region = "HK",
+        link = null,
+        byType = mapOf(
+            WatchProviderType.FLATRATE to listOf(WatchProvider(8, "Netflix", null, 0), WatchProvider(337, "Disney Plus", null, 1)),
+            WatchProviderType.RENT to listOf(WatchProvider(2, "Apple TV Store", null, 9)),
+            WatchProviderType.BUY to listOf(WatchProvider(2, "Apple TV Store", null, 9)),
+        ),
+    )
+    val watchProvidersContent = WatchProvidersUiState.Content(watchProviders)
+
+    val detailContent = MovieDetailUiState(
+        movieId = 1,
+        movie = movieDetail,
+        saved = SavedState(SavedStatus.TO_WATCH),
+        watchProviders = watchProvidersContent,
+    )
+    val detailWatchedNoShowtimes = detailContent.copy(
+        saved = SavedState(SavedStatus.WATCHED, UserRating.of(4)),
+        showtimes = ShowtimesUiState.Empty,
+    )
     val detailCachedOffline = MovieDetailUiState(
         movieId = 1,
-        movie = movieDetail.copy(hasExtendedInfo = false, runtimeMinutes = null, genres = emptyList(), tagline = null, isWishlisted = false),
+        movie = movieDetail.copy(hasExtendedInfo = false, runtimeMinutes = null, genres = emptyList(), tagline = null),
         error = UiError.Offline,
+        watchProviders = WatchProvidersUiState.Unavailable(UiError.Offline),
     )
     val showtimeDays: List<ShowtimeDay> = listOf(
         ShowtimeDay(
@@ -83,6 +122,12 @@ object PreviewData {
     val detailLoading = MovieDetailUiState(movieId = 1, isRefreshing = true)
     val detailError = MovieDetailUiState(movieId = 1, error = UiError.Offline)
 
-    val wishlistContent = WishlistUiState(movies = movies.map { it.copy(isWishlisted = true) }, isLoading = false)
-    val wishlistEmpty = WishlistUiState(isLoading = false)
+    val savedToWatch = SavedMoviesUiState(
+        selectedTab = SavedStatus.TO_WATCH,
+        toWatch = movies.drop(2).map { SavedMovie(it.copy(savedStatus = SavedStatus.TO_WATCH), SavedState(SavedStatus.TO_WATCH), 0L) },
+        watched = movies.take(2).map { SavedMovie(it, SavedState(SavedStatus.WATCHED, UserRating.of(4)), 0L, 1L) },
+        isLoading = false,
+    )
+    val savedWatched = savedToWatch.copy(selectedTab = SavedStatus.WATCHED)
+    val savedEmpty = SavedMoviesUiState(isLoading = false)
 }

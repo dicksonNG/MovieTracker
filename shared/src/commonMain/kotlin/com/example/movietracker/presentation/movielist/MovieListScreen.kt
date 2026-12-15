@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -96,38 +98,100 @@ fun MovieListContent(
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            CategoryChips(uiState = uiState, onAction = onAction)
+            MovieSearchBar(query = uiState.search.query, onAction = onAction)
+            SearchFilterChips(search = uiState.search, onAction = onAction)
 
-            if (uiState.showErrorBanner) {
-                StatusBanner(
-                    message = uiState.error!!.bannerMessage,
-                    actionLabel = "Retry",
+            if (uiState.search.isActive) {
+                SearchResults(search = uiState.search, onAction = onAction, onMovieClick = onMovieClick)
+            } else {
+                CategoryChips(uiState = uiState, onAction = onAction)
+                CategoryContent(uiState = uiState, onAction = onAction, onMovieClick = onMovieClick)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryContent(
+    uiState: MovieListUiState,
+    onAction: (MovieListAction) -> Unit,
+    onMovieClick: (movieId: Int) -> Unit,
+) {
+    Column {
+        if (uiState.showErrorBanner) {
+            StatusBanner(
+                message = uiState.error!!.bannerMessage,
+                actionLabel = "Retry",
+                onAction = { onAction(MovieListAction.Refresh) },
+            )
+        }
+
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing && uiState.movies.isNotEmpty(),
+            onRefresh = { onAction(MovieListAction.Refresh) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when {
+                uiState.showFullScreenLoading -> FullScreenLoading()
+                uiState.showFullScreenError -> FullScreenMessage(
+                    title = "No movies to show",
+                    message = uiState.error!!.fullScreenMessage,
+                    actionLabel = "Try again",
                     onAction = { onAction(MovieListAction.Refresh) },
                 )
+                uiState.showEmpty -> FullScreenMessage(
+                    title = "Nothing here yet",
+                    message = "Pull down to refresh.",
+                )
+                // Keyed by category: each list gets its own scroll state, so switching tabs starts at
+                // the top instead of inheriting a deep offset (which would auto-trigger load-more).
+                else -> key(uiState.selectedCategory) {
+                    MovieGrid(uiState = uiState, onAction = onAction, onMovieClick = onMovieClick)
+                }
             }
+        }
+    }
+}
 
-            PullToRefreshBox(
-                isRefreshing = uiState.isRefreshing && uiState.movies.isNotEmpty(),
-                onRefresh = { onAction(MovieListAction.Refresh) },
+/** Results come straight from Room, so this works the same offline. No paging: the query is capped. */
+@Composable
+private fun SearchResults(
+    search: MovieSearchUiState,
+    onAction: (MovieListAction) -> Unit,
+    onMovieClick: (movieId: Int) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (search.isSearching) "Searching…" else "${search.results.size} on this device",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { onAction(MovieListAction.ClearSearch) }) { Text("Clear") }
+        }
+        when {
+            search.showNoResults -> FullScreenMessage(
+                title = "No matches",
+                message = "Search covers movies already on this device (browsed lists and your saved movies). " +
+                    "Try another title or filter.",
+            )
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                when {
-                    uiState.showFullScreenLoading -> FullScreenLoading()
-                    uiState.showFullScreenError -> FullScreenMessage(
-                        title = "No movies to show",
-                        message = uiState.error!!.fullScreenMessage,
-                        actionLabel = "Try again",
-                        onAction = { onAction(MovieListAction.Refresh) },
+                items(search.results, key = { it.id }) { movie ->
+                    MovieCard(
+                        movie = movie,
+                        onClick = { onMovieClick(movie.id) },
+                        onToggleToWatch = { onAction(MovieListAction.ToggleToWatch(movie.id)) },
                     )
-                    uiState.showEmpty -> FullScreenMessage(
-                        title = "Nothing here yet",
-                        message = "Pull down to refresh.",
-                    )
-                    // Keyed by category: each list gets its own scroll state, so switching tabs starts at
-                    // the top instead of inheriting a deep offset (which would auto-trigger load-more).
-                    else -> key(uiState.selectedCategory) {
-                        MovieGrid(uiState = uiState, onAction = onAction, onMovieClick = onMovieClick)
-                    }
                 }
             }
         }
@@ -171,7 +235,7 @@ private fun MovieGrid(
             MovieCard(
                 movie = movie,
                 onClick = { onMovieClick(movie.id) },
-                onToggleWishlist = { onAction(MovieListAction.ToggleWishlist(movie.id)) },
+                onToggleToWatch = { onAction(MovieListAction.ToggleToWatch(movie.id)) },
             )
         }
         if (uiState.isLoadingMore) {
@@ -218,6 +282,18 @@ private fun MovieListOfflineWithCachePreview() {
 @Composable
 private fun MovieListOfflineEmptyPreview() {
     MaterialTheme { MovieListContent(uiState = PreviewData.listOfflineEmpty, onAction = {}, onMovieClick = {}) }
+}
+
+@Preview
+@Composable
+private fun MovieListSearchPreview() {
+    MaterialTheme { MovieListContent(uiState = PreviewData.searchActive, onAction = {}, onMovieClick = {}) }
+}
+
+@Preview
+@Composable
+private fun MovieListSearchNoResultsPreview() {
+    MaterialTheme { MovieListContent(uiState = PreviewData.searchNoResults, onAction = {}, onMovieClick = {}) }
 }
 
 @Preview

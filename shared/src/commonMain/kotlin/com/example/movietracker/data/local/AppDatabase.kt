@@ -9,37 +9,51 @@ import androidx.room3.TypeConverters
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.example.movietracker.data.local.dao.MovieDao
 import com.example.movietracker.data.local.dao.ShowtimeDao
-import com.example.movietracker.data.local.dao.WishlistDao
+import com.example.movietracker.data.local.dao.GenreDao
+import com.example.movietracker.data.local.dao.SavedMoviesDao
+import com.example.movietracker.data.local.dao.WatchProviderDao
 import com.example.movietracker.data.local.entity.CategoryMovieEntity
 import com.example.movietracker.data.local.entity.CategorySyncEntity
 import com.example.movietracker.data.local.entity.MovieDetailEntity
 import com.example.movietracker.data.local.entity.MovieEntity
 import com.example.movietracker.data.local.entity.ShowtimeCacheEntity
-import com.example.movietracker.data.local.entity.WishlistEntity
+import com.example.movietracker.data.local.entity.GenreEntity
+import com.example.movietracker.data.local.entity.MovieGenreEntity
+import com.example.movietracker.data.local.entity.SavedMovieEntity
+import com.example.movietracker.data.local.entity.WatchProviderEntity
+import com.example.movietracker.data.local.entity.WatchProviderSyncEntity
+import com.example.movietracker.data.local.migration.Migration3To4
 
 @Database(
     entities = [
         MovieEntity::class,
         CategoryMovieEntity::class,
         MovieDetailEntity::class,
-        WishlistEntity::class,
+        SavedMovieEntity::class,
         CategorySyncEntity::class,
         ShowtimeCacheEntity::class,
+        MovieGenreEntity::class,
+        GenreEntity::class,
+        WatchProviderEntity::class,
+        WatchProviderSyncEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
     // v3 only adds `showtime_cache`, so Room can generate the migration; the wishlist is untouched.
+    // v3 -> v4 moves the wishlist rows into `saved_movies`, so it is hand-written (Migration3To4).
     autoMigrations = [AutoMigration(from = 2, to = 3)],
 )
 @TypeConverters(Converters::class)
 @ConstructedBy(AppDatabaseConstructor::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun movieDao(): MovieDao
-    abstract fun wishlistDao(): WishlistDao
+    abstract fun savedMoviesDao(): SavedMoviesDao
     abstract fun showtimeDao(): ShowtimeDao
+    abstract fun watchProviderDao(): WatchProviderDao
+    abstract fun genreDao(): GenreDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val FILE_NAME = "movie_tracker.db"
     }
 }
@@ -54,11 +68,12 @@ expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase> {
  * Finishes a platform-specific [builder] with the shared configuration.
  *
  * Only v1 (the old cache-only `MovieDatabase`) may be dropped destructively. From v2 on the
- * database holds the user's wishlist, so any future schema change must ship a real migration
+ * database holds the user's own list, so any future schema change must ship a real migration
  * (Room will throw instead of silently wiping data).
  */
 fun createAppDatabase(builder: RoomDatabase.Builder<AppDatabase>): AppDatabase =
     builder
         .setDriver(BundledSQLiteDriver())
+        .addMigrations(Migration3To4)
         .fallbackToDestructiveMigrationFrom(true, 1)
         .build()

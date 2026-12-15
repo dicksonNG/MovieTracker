@@ -6,7 +6,8 @@ import com.example.movietracker.domain.model.DataError
 import com.example.movietracker.domain.model.LocationError
 import com.example.movietracker.domain.model.ShowtimesLookup
 import com.example.movietracker.domain.repository.MovieRepository
-import com.example.movietracker.domain.repository.WishlistRepository
+import com.example.movietracker.domain.model.UserRating
+import com.example.movietracker.domain.repository.SavedMoviesRepository
 import com.example.movietracker.domain.usecase.GetNearbyShowtimesUseCase
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.presentation.common.toUiError
@@ -22,17 +23,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Cached detail (Room) + wishlist state (Room) + network refresh status + nearby showtimes are
- * merged with `combine` into one [uiState]. The cached movie renders immediately; the API refresh
- * only fills in extended fields when online.
+ * Cached detail (Room) + saved state (Room) + watch providers (Room) + network refresh status +
+ * nearby showtimes are merged with `combine` into one [uiState]. The cached movie renders
+ * immediately; the API refresh only fills in extended fields and providers when online.
  *
- * Detail and wishlist are plain repository calls (only this screen merges them). Showtimes go
- * through [GetNearbyShowtimesUseCase] because that joins the device location with a repository.
+ * Detail, saved state and providers are plain repository calls (only this screen merges them).
+ * Showtimes go through [GetNearbyShowtimesUseCase] because that joins the device location with a
+ * repository.
  */
 class MovieDetailViewModel(
     private val movieId: Int,
     private val movieRepository: MovieRepository,
-    private val wishlistRepository: WishlistRepository,
+    private val savedMoviesRepository: SavedMoviesRepository,
     private val getNearbyShowtimes: GetNearbyShowtimesUseCase,
 ) : ViewModel() {
 
@@ -43,19 +45,34 @@ class MovieDetailViewModel(
     private var refreshJob: Job? = null
     private var showtimesJob: Job? = null
 
+    /** Providers only need the refresh status to tell "loading" from "offline" before the first fetch. */
+    private val watchProviders = combine(
+        movieRepository.observeWatchProviders(movieId),
+        refreshState,
+    ) { providers, refresh ->
+        when {
+            providers == null && refresh.isRefreshing -> WatchProvidersUiState.Loading
+            providers == null -> WatchProvidersUiState.Unavailable(refresh.error ?: UiError.Unknown)
+            providers.isEmpty -> WatchProvidersUiState.Empty(providers.region)
+            else -> WatchProvidersUiState.Content(providers)
+        }
+    }
+
     val uiState: StateFlow<MovieDetailUiState> = combine(
         movieRepository.observeMovieDetail(movieId),
-        wishlistRepository.observeIsWishlisted(movieId),
+        savedMoviesRepository.observeSavedState(movieId),
         refreshState,
         showtimes,
-    ) { movie, isWishlisted, refresh, showtimes ->
+        watchProviders,
+    ) { movie, saved, refresh, showtimes, providers ->
         MovieDetailUiState(
             movieId = movieId,
-            movie = movie?.copy(isWishlisted = isWishlisted),
-            isWishlisted = isWishlisted,
+            movie = movie,
+            saved = saved,
             isRefreshing = refresh.isRefreshing,
             error = refresh.error,
             showtimes = showtimes,
+            watchProviders = providers,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -71,7 +88,15 @@ class MovieDetailViewModel(
 
     fun onAction(action: MovieDetailAction) {
         when (action) {
-            MovieDetailAction.ToggleWishlist -> toggle()
+            MovieDetailAction.ToggleToWatch -> updateList { savedMoviesRepository.toggleToWatch(movieId) }
+            MovieDetailAction.MarkWatched -> updateList { savedMoviesRepository.markWatched(movieId) }
+            is MovieDetailAction.SetRating -> {
+                // Anything outside 1–5 is ignored rather than clearing the rating by accident.
+                val rating = action.stars?.let { UserRating.of(it) ?: return }
+                updateList { savedMoviesRepository.setRating(movieId, rating) }
+            }
+            MovieDetailAction.MoveToToWatch -> updateList { savedMoviesRepository.moveToToWatch(movieId) }
+            MovieDetailAction.RemoveFromList -> updateList { savedMoviesRepository.remove(movieId) }
             MovieDetailAction.Retry -> refresh()
             MovieDetailAction.DismissError -> refreshState.update { it.copy(error = null) }
 
@@ -93,7 +118,10 @@ class MovieDetailViewModel(
             }
 
             // Platform UI work, handled by MovieDetailRoute before it reaches here.
-            MovieDetailAction.FindShowtimes, MovieDetailAction.OpenLocationSettings -> Unit
+            MovieDetailAction.FindShowtimes,
+            MovieDetailAction.OpenLocationSettings,
+            is MovieDetailAction.OpenDirections,
+            -> Unit
         }
     }
 
@@ -119,10 +147,11 @@ class MovieDetailViewModel(
         }
     }
 
-    private fun toggle() {
+    /** List changes need the movie row (foreign key), so they wait until it is cached. */
+    private fun updateList(change: suspend () -> Result<*>) {
         if (uiState.value.movie == null) return
         viewModelScope.launch {
-            wishlistRepository.toggle(movieId).onFailure { error ->
+            change().onFailure { error ->
                 refreshState.update { it.copy(error = error.toUiError()) }
             }
         }

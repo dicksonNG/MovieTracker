@@ -9,13 +9,16 @@ import com.example.movietracker.testing.FakeLocationProvider
 import com.example.movietracker.testing.FakeMovieRepository
 import com.example.movietracker.testing.FakeShowtimeRepository
 import com.example.movietracker.testing.ShowtimeFixtures
-import com.example.movietracker.testing.FakeWishlistRepository
+import com.example.movietracker.testing.FakeSavedMoviesRepository
 import com.example.movietracker.testing.MainDispatcherTest
 import com.example.movietracker.testing.TestData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import com.example.movietracker.domain.model.SavedState
+import com.example.movietracker.domain.model.SavedStatus
+import com.example.movietracker.domain.model.UserRating
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -28,7 +31,7 @@ class MovieDetailViewModelTest : MainDispatcherTest() {
 
     private val movieId = 7
     private val movieRepo = FakeMovieRepository()
-    private val wishlistRepo = FakeWishlistRepository()
+    private val savedRepo = FakeSavedMoviesRepository()
     // Permission starts "not asked yet", like a fresh install.
     private val location = FakeLocationProvider(permissionGranted = false)
     private val showtimeRepo = FakeShowtimeRepository()
@@ -36,7 +39,7 @@ class MovieDetailViewModelTest : MainDispatcherTest() {
     private fun createViewModel() = MovieDetailViewModel(
         movieId = movieId,
         movieRepository = movieRepo,
-        wishlistRepository = wishlistRepo,
+        savedMoviesRepository = savedRepo,
         getNearbyShowtimes = GetNearbyShowtimesUseCase(location, showtimeRepo),
     )
 
@@ -101,33 +104,144 @@ class MovieDetailViewModelTest : MainDispatcherTest() {
         assertNull(viewModel.uiState.value.error)
     }
 
+    // region The user's list (To Watch / Watched / rating)
+
     @Test
-    fun `toggling the wishlist flips isWishlisted on the movie and the screen`() = runTest {
+    fun `the heart adds to To Watch and a second tap removes it`() = runTest {
         movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
         val viewModel = createViewModel()
         subscribe(viewModel)
-        assertFalse(viewModel.uiState.value.isWishlisted)
+        assertNull(viewModel.uiState.value.savedStatus)
 
-        viewModel.onAction(MovieDetailAction.ToggleWishlist)
+        viewModel.onAction(MovieDetailAction.ToggleToWatch)
+        assertEquals(SavedStatus.TO_WATCH, viewModel.uiState.value.savedStatus)
 
-        assertTrue(viewModel.uiState.value.isWishlisted)
-        assertTrue(viewModel.uiState.value.movie!!.isWishlisted)
-
-        viewModel.onAction(MovieDetailAction.ToggleWishlist)
-
-        assertFalse(viewModel.uiState.value.isWishlisted)
+        viewModel.onAction(MovieDetailAction.ToggleToWatch)
+        assertNull(viewModel.uiState.value.savedStatus)
     }
 
     @Test
-    fun `toggle is ignored when the movie is not loaded`() = runTest {
+    fun `list changes are ignored when the movie is not loaded`() = runTest {
         movieRepo.refreshDetailGate = CompletableDeferred()
         val viewModel = createViewModel()
         subscribe(viewModel)
 
-        viewModel.onAction(MovieDetailAction.ToggleWishlist)
+        viewModel.onAction(MovieDetailAction.ToggleToWatch)
+        viewModel.onAction(MovieDetailAction.MarkWatched)
 
-        assertFalse(viewModel.uiState.value.isWishlisted)
+        assertNull(viewModel.uiState.value.saved)
+        assertTrue(savedRepo.entries.value.isEmpty())
     }
+
+    @Test
+    fun `marking watched then rating shows the stars and the heart cannot undo it`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        viewModel.onAction(MovieDetailAction.MarkWatched)
+        viewModel.onAction(MovieDetailAction.SetRating(4))
+        // A stray tap on the heart must not throw away a rating.
+        viewModel.onAction(MovieDetailAction.ToggleToWatch)
+
+        assertEquals(SavedState(SavedStatus.WATCHED, UserRating.of(4)), viewModel.uiState.value.saved)
+    }
+
+    @Test
+    fun `an out of range rating is ignored instead of clearing the stars`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        savedRepo.entries.value = mapOf(movieId to SavedState(SavedStatus.WATCHED, UserRating.of(3)))
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        viewModel.onAction(MovieDetailAction.SetRating(6))
+        assertEquals(3, viewModel.uiState.value.saved?.rating?.stars)
+
+        viewModel.onAction(MovieDetailAction.SetRating(null))
+        assertNull(viewModel.uiState.value.saved?.rating)
+    }
+
+    @Test
+    fun `moving back to To Watch clears the rating`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        savedRepo.entries.value = mapOf(movieId to SavedState(SavedStatus.WATCHED, UserRating.of(5)))
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        viewModel.onAction(MovieDetailAction.MoveToToWatch)
+
+        assertEquals(SavedState(SavedStatus.TO_WATCH), viewModel.uiState.value.saved)
+    }
+
+    @Test
+    fun `a failed list change is reported as an error`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        savedRepo.writeError = DataError.Unknown()
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        viewModel.onAction(MovieDetailAction.MarkWatched)
+
+        assertEquals(UiError.Unknown, viewModel.uiState.value.error)
+        assertNull(viewModel.uiState.value.saved)
+    }
+
+    // endregion
+
+    // region Where to Stream
+
+    @Test
+    fun `providers show loading until the first fetch and then the cached answer`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        movieRepo.refreshDetailGate = CompletableDeferred()
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        assertEquals(WatchProvidersUiState.Loading, viewModel.uiState.value.watchProviders)
+
+        movieRepo.setWatchProviders(movieId, TestData.providers)
+        movieRepo.refreshDetailGate!!.complete(Unit)
+
+        assertEquals(WatchProvidersUiState.Content(TestData.providers), viewModel.uiState.value.watchProviders)
+    }
+
+    @Test
+    fun `offline with no cached providers says so but cached providers stay visible offline`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        movieRepo.refreshDetailResult = Result.failure(DataError.NoConnection())
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        assertEquals(WatchProvidersUiState.Unavailable(UiError.Offline), viewModel.uiState.value.watchProviders)
+
+        // Saved by an earlier online visit: Room still has them.
+        movieRepo.setWatchProviders(movieId, TestData.providers)
+
+        assertEquals(WatchProvidersUiState.Content(TestData.providers), viewModel.uiState.value.watchProviders)
+        assertEquals(UiError.Offline, viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun `fetched but nothing in the region is Empty rather than Unavailable`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        movieRepo.setWatchProviders(movieId, TestData.providers.copy(byType = emptyMap()))
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        assertEquals(WatchProvidersUiState.Empty(region = "HK"), viewModel.uiState.value.watchProviders)
+    }
+
+    @Test
+    fun `providers move above showtimes only when no cinema shows the movie`() = runTest {
+        val state = MovieDetailUiState(
+            movieId = 1,
+            watchProviders = WatchProvidersUiState.Content(TestData.providers),
+            showtimes = ShowtimesUiState.Empty,
+        )
+        assertTrue(state.showWatchProvidersFirst)
+        assertFalse(state.copy(showtimes = ShowtimesUiState.Idle).showWatchProvidersFirst)
+        assertFalse(state.copy(watchProviders = WatchProvidersUiState.Empty("HK")).showWatchProvidersFirst)
+    }
+
+    // endregion
 
     // region Showtimes
 

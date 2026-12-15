@@ -22,7 +22,7 @@ enum class TopLevelDestination(
     val unselectedIcon: ImageVector,
 ) {
     DISCOVER(AppRoute.Discover, "Discover", Icons.Filled.Explore, Icons.Outlined.Explore),
-    WISHLIST(AppRoute.Wishlist, "Wishlist", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
+    MY_LIST(AppRoute.MyList, "My List", Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
 }
 
 fun NavDestination?.isTopLevel(destination: TopLevelDestination): Boolean =

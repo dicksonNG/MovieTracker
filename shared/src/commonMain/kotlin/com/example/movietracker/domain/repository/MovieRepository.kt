@@ -3,6 +3,9 @@ package com.example.movietracker.domain.repository
 import com.example.movietracker.domain.model.MovieCategory
 import com.example.movietracker.domain.model.MovieDetail
 import com.example.movietracker.domain.model.Movie
+import com.example.movietracker.domain.model.Genre
+import com.example.movietracker.domain.model.MovieSearchFilter
+import com.example.movietracker.domain.model.RegionalWatchProviders
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -22,5 +25,24 @@ interface MovieRepository {
     /** Emits `null` while the movie is not cached at all. */
     fun observeMovieDetail(movieId: Int): Flow<MovieDetail?>
 
+    /**
+     * Fetches the detail and the device region's watch providers in one request and saves both
+     * in one transaction.
+     */
     suspend fun refreshMovieDetail(movieId: Int): Result<Unit>
+
+    /** Watch providers for the device region. Emits `null` until they were fetched once. */
+    fun observeWatchProviders(movieId: Int): Flow<RegionalWatchProviders?>
+
+    /**
+     * Searches every cached movie (all categories and saved movies) without the network.
+     * Each result carries its saved status. Empty while [filter] is not active.
+     */
+    fun searchCachedMovies(filter: MovieSearchFilter): Flow<List<Movie>>
+
+    /** Genre names, cached so filters work offline. */
+    fun observeGenres(): Flow<List<Genre>>
+
+    /** Updates the genre names if the cache is older than a week (or [force]). */
+    suspend fun refreshGenres(force: Boolean = false): Result<Unit>
 }

@@ -10,13 +10,13 @@ import com.example.movietracker.data.remote.MovieApiService
 import com.example.movietracker.data.remote.TmdbConfig
 import com.example.movietracker.data.remote.createTmdbHttpClient
 import com.example.movietracker.data.repository.OfflineFirstMovieRepository
-import com.example.movietracker.data.repository.WishlistRepositoryImpl
+import com.example.movietracker.data.repository.SavedMoviesRepositoryImpl
 import com.example.movietracker.domain.repository.MovieRepository
-import com.example.movietracker.domain.repository.WishlistRepository
-import com.example.movietracker.domain.usecase.ObserveMoviesWithWishlistUseCase
+import com.example.movietracker.domain.repository.SavedMoviesRepository
+import com.example.movietracker.domain.usecase.ObserveMoviesWithSavedStatusUseCase
 import com.example.movietracker.presentation.moviedetail.MovieDetailViewModel
 import com.example.movietracker.presentation.movielist.MovieListViewModel
-import com.example.movietracker.presentation.wishlist.WishlistViewModel
+import com.example.movietracker.presentation.saved.SavedMoviesViewModel
 import com.example.movietracker.data.remote.serpapi.SerpApiConfig
 import com.example.movietracker.data.remote.serpapi.ShowtimeApiService
 import com.example.movietracker.data.remote.serpapi.createSerpApiHttpClient
@@ -64,18 +64,30 @@ private val dataModule = module {
 
     single<AppDatabase> { createAppDatabase(get()) }
     single { get<AppDatabase>().movieDao() }
-    single { get<AppDatabase>().wishlistDao() }
+    single { get<AppDatabase>().savedMoviesDao() }
     single { get<AppDatabase>().showtimeDao() }
+    single { get<AppDatabase>().watchProviderDao() }
+    single { get<AppDatabase>().genreDao() }
 
-    singleOf(::OfflineFirstMovieRepository) bind MovieRepository::class
-    singleOf(::WishlistRepositoryImpl) bind WishlistRepository::class
+    single<MovieRepository> {
+        OfflineFirstMovieRepository(
+            api = get(),
+            movieDao = get(),
+            watchProviderDao = get(),
+            genreDao = get(),
+            regionProvider = get(),
+            config = get(),
+            clock = get(),
+        )
+    }
+    singleOf(::SavedMoviesRepositoryImpl) bind SavedMoviesRepository::class
     single<ShowtimeRepository> {
         OfflineFirstShowtimeRepository(api = get(), showtimeDao = get(), config = get(), clock = get())
     }
 }
 
 private val domainModule = module {
-    factoryOf(::ObserveMoviesWithWishlistUseCase)
+    factoryOf(::ObserveMoviesWithSavedStatusUseCase)
     factoryOf(::GetNearbyShowtimesUseCase)
 }
 
@@ -85,11 +97,11 @@ private val presentationModule = module {
         MovieDetailViewModel(
             movieId = movieId,
             movieRepository = get(),
-            wishlistRepository = get(),
+            savedMoviesRepository = get(),
             getNearbyShowtimes = get(),
         )
     }
-    viewModelOf(::WishlistViewModel)
+    viewModelOf(::SavedMoviesViewModel)
 }
 
 private const val TMDB_CLIENT = "tmdb"

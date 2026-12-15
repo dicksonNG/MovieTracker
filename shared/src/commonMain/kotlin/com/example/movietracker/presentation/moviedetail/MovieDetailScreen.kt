@@ -21,12 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,9 +49,11 @@ import com.example.movietracker.domain.model.MovieDetail
 import com.example.movietracker.presentation.common.FullScreenLoading
 import com.example.movietracker.presentation.common.FullScreenMessage
 import com.example.movietracker.presentation.common.StatusBanner
-import com.example.movietracker.presentation.common.WishlistIconButton
+import com.example.movietracker.presentation.common.SavedStatusIconButton
 import com.example.movietracker.presentation.common.fullScreenMessage
 import com.example.movietracker.presentation.common.UiError
+import com.example.movietracker.presentation.maps.MapDestination
+import com.example.movietracker.presentation.maps.rememberMapLauncher
 import com.example.movietracker.presentation.movielist.formatRating
 import com.example.movietracker.presentation.permission.rememberLocationPermissionRequester
 import com.example.movietracker.presentation.permission.rememberOpenAppSettings
@@ -74,6 +73,7 @@ fun MovieDetailRoute(
         viewModel.onAction(MovieDetailAction.LocationPermissionResult(granted))
     }
     val openAppSettings = rememberOpenAppSettings()
+    val mapLauncher = rememberMapLauncher()
     LifecycleResumeEffect(viewModel) {
         viewModel.onAction(MovieDetailAction.ScreenResumed)
         onPauseOrDispose { }
@@ -85,6 +85,8 @@ fun MovieDetailRoute(
                 // Platform UI side effects stay here, so MovieDetailContent remains stateless.
                 MovieDetailAction.FindShowtimes -> requestLocationPermission.request()
                 MovieDetailAction.OpenLocationSettings -> openAppSettings()
+                is MovieDetailAction.OpenDirections ->
+                    mapLauncher.openDirections(MapDestination(action.cinema.name, action.cinema.address))
                 else -> viewModel.onAction(action)
             }
         },
@@ -115,9 +117,9 @@ fun MovieDetailContent(
                 },
                 actions = {
                     if (uiState.movie != null) {
-                        WishlistIconButton(
-                            isWishlisted = uiState.isWishlisted,
-                            onClick = { onAction(MovieDetailAction.ToggleWishlist) },
+                        SavedStatusIconButton(
+                            status = uiState.savedStatus,
+                            onClick = { onAction(MovieDetailAction.ToggleToWatch) },
                         )
                     }
                 },
@@ -238,25 +240,20 @@ private fun MovieDetailBody(
             movie.tagline?.let {
                 Text(text = "“$it”", style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
             }
-            FilledTonalButton(
-                onClick = { onAction(MovieDetailAction.ToggleWishlist) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(
-                    imageVector = if (uiState.isWishlisted) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = if (uiState.isWishlisted) "  In your wishlist" else "  Add to wishlist",
-                )
-            }
+            SavedStatusSection(saved = uiState.saved, onAction = onAction)
             Text(text = "Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 text = movie.overview.ifBlank { "No overview available." },
                 style = MaterialTheme.typography.bodyMedium,
             )
-            ShowtimesSection(state = uiState.showtimes, onAction = onAction, modifier = Modifier.padding(top = 8.dp))
+            // No cinema shows it nearby? Then streaming is the better answer, so it goes first.
+            if (uiState.showWatchProvidersFirst) {
+                WatchProvidersSection(state = uiState.watchProviders, modifier = Modifier.padding(top = 8.dp))
+                ShowtimesSection(state = uiState.showtimes, onAction = onAction, modifier = Modifier.padding(top = 8.dp))
+            } else {
+                ShowtimesSection(state = uiState.showtimes, onAction = onAction, modifier = Modifier.padding(top = 8.dp))
+                WatchProvidersSection(state = uiState.watchProviders, modifier = Modifier.padding(top = 8.dp))
+            }
             Box(modifier = Modifier.height(16.dp))
         }
     }
@@ -286,6 +283,12 @@ private fun MovieDetailCachedOfflinePreview() {
 @Composable
 private fun MovieDetailErrorPreview() {
     MaterialTheme { MovieDetailContent(uiState = PreviewData.detailError, onAction = {}, onBack = {}) }
+}
+
+@Preview
+@Composable
+private fun MovieDetailWatchedNoShowtimesPreview() {
+    MaterialTheme { MovieDetailContent(uiState = PreviewData.detailWatchedNoShowtimes, onAction = {}, onBack = {}) }
 }
 
 @Preview
