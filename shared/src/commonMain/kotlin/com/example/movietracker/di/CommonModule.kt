@@ -13,18 +13,17 @@ import com.example.movietracker.data.repository.OfflineFirstMovieRepository
 import com.example.movietracker.data.repository.WishlistRepositoryImpl
 import com.example.movietracker.domain.repository.MovieRepository
 import com.example.movietracker.domain.repository.WishlistRepository
-import com.example.movietracker.domain.usecase.GetMovieDetailUseCase
-import com.example.movietracker.domain.usecase.LoadNextMoviesPageUseCase
-import com.example.movietracker.domain.usecase.ObserveIsWishlistedUseCase
-import com.example.movietracker.domain.usecase.ObserveMoviesUseCase
-import com.example.movietracker.domain.usecase.ObserveWishlistUseCase
-import com.example.movietracker.domain.usecase.ObserveWishlistedIdsUseCase
-import com.example.movietracker.domain.usecase.RefreshMovieDetailUseCase
-import com.example.movietracker.domain.usecase.RefreshMoviesUseCase
-import com.example.movietracker.domain.usecase.ToggleWishlistUseCase
+import com.example.movietracker.domain.usecase.ObserveMoviesWithWishlistUseCase
 import com.example.movietracker.presentation.moviedetail.MovieDetailViewModel
 import com.example.movietracker.presentation.movielist.MovieListViewModel
 import com.example.movietracker.presentation.wishlist.WishlistViewModel
+import com.example.movietracker.data.remote.serpapi.SerpApiConfig
+import com.example.movietracker.data.remote.serpapi.ShowtimeApiService
+import com.example.movietracker.data.remote.serpapi.createSerpApiHttpClient
+import com.example.movietracker.data.repository.OfflineFirstShowtimeRepository
+import com.example.movietracker.domain.repository.ShowtimeRepository
+import com.example.movietracker.domain.usecase.GetNearbyShowtimesUseCase
+import org.koin.core.qualifier.named
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.factoryOf
@@ -55,27 +54,29 @@ private val dataModule = module {
     single { TmdbConfig(accessToken = MovieTrackerConfig.apiKey) }
     single<Clock> { Clock.System }
 
-    single { createTmdbHttpClient(engine = get(), config = get()) }
-    singleOf(::MovieApiService)
+    // Two HTTP clients (different hosts and auth), so they are told apart by name.
+    single(named(TMDB_CLIENT)) { createTmdbHttpClient(engine = get(), config = get()) }
+    single { MovieApiService(get(named(TMDB_CLIENT))) }
+
+    single { SerpApiConfig(apiKey = MovieTrackerConfig.serpApiKey) }
+    single(named(SERPAPI_CLIENT)) { createSerpApiHttpClient(engine = get(), config = get()) }
+    single { ShowtimeApiService(get(named(SERPAPI_CLIENT)), get()) }
 
     single<AppDatabase> { createAppDatabase(get()) }
     single { get<AppDatabase>().movieDao() }
     single { get<AppDatabase>().wishlistDao() }
+    single { get<AppDatabase>().showtimeDao() }
 
     singleOf(::OfflineFirstMovieRepository) bind MovieRepository::class
     singleOf(::WishlistRepositoryImpl) bind WishlistRepository::class
+    single<ShowtimeRepository> {
+        OfflineFirstShowtimeRepository(api = get(), showtimeDao = get(), config = get(), clock = get())
+    }
 }
 
 private val domainModule = module {
-    factoryOf(::ObserveMoviesUseCase)
-    factoryOf(::RefreshMoviesUseCase)
-    factoryOf(::LoadNextMoviesPageUseCase)
-    factoryOf(::GetMovieDetailUseCase)
-    factoryOf(::RefreshMovieDetailUseCase)
-    factoryOf(::ToggleWishlistUseCase)
-    factoryOf(::ObserveWishlistUseCase)
-    factoryOf(::ObserveWishlistedIdsUseCase)
-    factoryOf(::ObserveIsWishlistedUseCase)
+    factoryOf(::ObserveMoviesWithWishlistUseCase)
+    factoryOf(::GetNearbyShowtimesUseCase)
 }
 
 private val presentationModule = module {
@@ -83,14 +84,16 @@ private val presentationModule = module {
     viewModel { (movieId: Int) ->
         MovieDetailViewModel(
             movieId = movieId,
-            getMovieDetail = get(),
-            observeIsWishlisted = get(),
-            refreshMovieDetail = get(),
-            toggleWishlist = get(),
+            movieRepository = get(),
+            wishlistRepository = get(),
+            getNearbyShowtimes = get(),
         )
     }
     viewModelOf(::WishlistViewModel)
 }
+
+private const val TMDB_CLIENT = "tmdb"
+private const val SERPAPI_CLIENT = "serpapi"
 
 val commonModule: Module = module {
     includes(dataModule, domainModule, presentationModule)

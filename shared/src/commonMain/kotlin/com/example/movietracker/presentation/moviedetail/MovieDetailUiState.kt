@@ -10,6 +10,7 @@ data class MovieDetailUiState(
     val isWishlisted: Boolean = false,
     val isRefreshing: Boolean = false,
     val error: UiError? = null,
+    val showtimes: ShowtimesUiState = ShowtimesUiState.Idle,
 ) {
     val showFullScreenLoading: Boolean get() = movie == null && isRefreshing
     val showFullScreenError: Boolean get() = movie == null && !isRefreshing && error != null

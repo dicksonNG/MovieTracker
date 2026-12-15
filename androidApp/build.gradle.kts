@@ -33,6 +33,12 @@ android {
         }
     }
     val apiKey = localProperties.getProperty("TMDB_API_KEY") ?: "\"\""
+    // SerpApi key lives in local.properties (git-ignored), never in source.
+    val sdkProperties = Properties().apply {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+    val serpApiKey = sdkProperties.getProperty("SERPAPI_API_KEY") ?: ""
 
     buildFeatures{
         buildConfig = true
@@ -44,6 +50,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String","TMDB_API_KEY","\"$apiKey\"")
+        buildConfigField("String", "SERPAPI_API_KEY", "\"$serpApiKey\"")
     }
     packaging {
         resources {

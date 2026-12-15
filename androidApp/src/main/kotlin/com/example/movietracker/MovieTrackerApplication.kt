@@ -8,7 +8,10 @@ import org.koin.android.ext.koin.androidContext
 class MovieTrackerApplication: Application() {
     override fun onCreate() {
         super.onCreate()
-        MovieTrackerConfig.initialize(BuildConfig.TMDB_API_KEY)
+        MovieTrackerConfig.initialize(
+            key = BuildConfig.TMDB_API_KEY,
+            serpApiKey = BuildConfig.SERPAPI_API_KEY,
+        )
         initKoin{
             androidContext(applicationContext)
         }

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.example.movietracker.domain.model.MovieDetail
@@ -55,6 +56,8 @@ import com.example.movietracker.presentation.common.WishlistIconButton
 import com.example.movietracker.presentation.common.fullScreenMessage
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.presentation.movielist.formatRating
+import com.example.movietracker.presentation.permission.rememberLocationPermissionRequester
+import com.example.movietracker.presentation.permission.rememberOpenAppSettings
 import com.example.movietracker.presentation.preview.PreviewData
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -67,7 +70,26 @@ fun MovieDetailRoute(
     viewModel: MovieDetailViewModel = koinViewModel(key = "movie-detail-$movieId") { parametersOf(movieId) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    MovieDetailContent(uiState = uiState, onAction = viewModel::onAction, onBack = onBack)
+    val requestLocationPermission = rememberLocationPermissionRequester { granted ->
+        viewModel.onAction(MovieDetailAction.LocationPermissionResult(granted))
+    }
+    val openAppSettings = rememberOpenAppSettings()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onAction(MovieDetailAction.ScreenResumed)
+        onPauseOrDispose { }
+    }
+    MovieDetailContent(
+        uiState = uiState,
+        onAction = { action ->
+            when (action) {
+                // Platform UI side effects stay here, so MovieDetailContent remains stateless.
+                MovieDetailAction.FindShowtimes -> requestLocationPermission.request()
+                MovieDetailAction.OpenLocationSettings -> openAppSettings()
+                else -> viewModel.onAction(action)
+            }
+        },
+        onBack = onBack,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -234,6 +256,7 @@ private fun MovieDetailBody(
                 text = movie.overview.ifBlank { "No overview available." },
                 style = MaterialTheme.typography.bodyMedium,
             )
+            ShowtimesSection(state = uiState.showtimes, onAction = onAction, modifier = Modifier.padding(top = 8.dp))
             Box(modifier = Modifier.height(16.dp))
         }
     }
@@ -263,6 +286,12 @@ private fun MovieDetailCachedOfflinePreview() {
 @Composable
 private fun MovieDetailErrorPreview() {
     MaterialTheme { MovieDetailContent(uiState = PreviewData.detailError, onAction = {}, onBack = {}) }
+}
+
+@Preview
+@Composable
+private fun MovieDetailWithShowtimesPreview() {
+    MaterialTheme { MovieDetailContent(uiState = PreviewData.detailWithShowtimes, onAction = {}, onBack = {}) }
 }
 
 // endregion

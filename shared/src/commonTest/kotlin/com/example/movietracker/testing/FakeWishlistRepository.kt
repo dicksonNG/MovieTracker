@@ -15,7 +15,7 @@ class FakeWishlistRepository(initialIds: Set<Int> = emptySet()) : WishlistReposi
     var toggleError: Throwable? = null
 
     override fun observeWishlist(): Flow<List<Movie>> =
-        ids.map { set -> set.map { TestData.movie(it) } }
+        ids.map { set -> set.map { TestData.movie(it).copy(isWishlisted = true) } }
 
     override fun observeWishlistedIds(): Flow<Set<Int>> = ids
 

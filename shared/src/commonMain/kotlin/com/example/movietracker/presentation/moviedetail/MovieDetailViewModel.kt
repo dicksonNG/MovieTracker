@@ -2,10 +2,12 @@ package com.example.movietracker.presentation.moviedetail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.movietracker.domain.usecase.GetMovieDetailUseCase
-import com.example.movietracker.domain.usecase.ObserveIsWishlistedUseCase
-import com.example.movietracker.domain.usecase.RefreshMovieDetailUseCase
-import com.example.movietracker.domain.usecase.ToggleWishlistUseCase
+import com.example.movietracker.domain.model.DataError
+import com.example.movietracker.domain.model.LocationError
+import com.example.movietracker.domain.model.ShowtimesLookup
+import com.example.movietracker.domain.repository.MovieRepository
+import com.example.movietracker.domain.repository.WishlistRepository
+import com.example.movietracker.domain.usecase.GetNearbyShowtimesUseCase
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.presentation.common.toUiError
 import kotlinx.coroutines.Job
@@ -13,38 +15,47 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Cached detail (Room) + wishlist state (Room) + network refresh status are merged with `combine`.
- * The cached movie renders immediately; the API refresh only fills in extended fields when online.
+ * Cached detail (Room) + wishlist state (Room) + network refresh status + nearby showtimes are
+ * merged with `combine` into one [uiState]. The cached movie renders immediately; the API refresh
+ * only fills in extended fields when online.
+ *
+ * Detail and wishlist are plain repository calls (only this screen merges them). Showtimes go
+ * through [GetNearbyShowtimesUseCase] because that joins the device location with a repository.
  */
 class MovieDetailViewModel(
     private val movieId: Int,
-    getMovieDetail: GetMovieDetailUseCase,
-    observeIsWishlisted: ObserveIsWishlistedUseCase,
-    private val refreshMovieDetail: RefreshMovieDetailUseCase,
-    private val toggleWishlist: ToggleWishlistUseCase,
+    private val movieRepository: MovieRepository,
+    private val wishlistRepository: WishlistRepository,
+    private val getNearbyShowtimes: GetNearbyShowtimesUseCase,
 ) : ViewModel() {
 
     private data class RefreshState(val isRefreshing: Boolean = false, val error: UiError? = null)
 
     private val refreshState = MutableStateFlow(RefreshState(isRefreshing = true))
+    private val showtimes = MutableStateFlow<ShowtimesUiState>(ShowtimesUiState.Idle)
     private var refreshJob: Job? = null
+    private var showtimesJob: Job? = null
 
     val uiState: StateFlow<MovieDetailUiState> = combine(
-        getMovieDetail(movieId),
-        observeIsWishlisted(movieId),
+        movieRepository.observeMovieDetail(movieId),
+        wishlistRepository.observeIsWishlisted(movieId),
         refreshState,
-    ) { movie, isWishlisted, refresh ->
+        showtimes,
+    ) { movie, isWishlisted, refresh, showtimes ->
         MovieDetailUiState(
             movieId = movieId,
             movie = movie?.copy(isWishlisted = isWishlisted),
             isWishlisted = isWishlisted,
             isRefreshing = refresh.isRefreshing,
             error = refresh.error,
+            showtimes = showtimes,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -54,6 +65,8 @@ class MovieDetailViewModel(
 
     init {
         refresh()
+        // Permission was given before: no need to make the user tap again.
+        if (getNearbyShowtimes.hasLocationPermission()) loadShowtimes(forceRefresh = false)
     }
 
     fun onAction(action: MovieDetailAction) {
@@ -61,6 +74,26 @@ class MovieDetailViewModel(
             MovieDetailAction.ToggleWishlist -> toggle()
             MovieDetailAction.Retry -> refresh()
             MovieDetailAction.DismissError -> refreshState.update { it.copy(error = null) }
+
+            is MovieDetailAction.LocationPermissionResult ->
+                if (action.granted) loadShowtimes(forceRefresh = false)
+                else showtimes.value = ShowtimesUiState.PermissionDenied
+            MovieDetailAction.ScreenResumed ->
+                // Back from Settings with permission now on: carry on without another tap.
+                if (showtimes.value == ShowtimesUiState.PermissionDenied && getNearbyShowtimes.hasLocationPermission()) {
+                    loadShowtimes(forceRefresh = false)
+                }
+            MovieDetailAction.RefreshShowtimes -> loadShowtimes(forceRefresh = true)
+            is MovieDetailAction.SelectShowtimeDay -> showtimes.update { state ->
+                if (state is ShowtimesUiState.Success && action.index in state.days.indices) {
+                    state.copy(selectedDayIndex = action.index)
+                } else {
+                    state
+                }
+            }
+
+            // Platform UI work, handled by MovieDetailRoute before it reaches here.
+            MovieDetailAction.FindShowtimes, MovieDetailAction.OpenLocationSettings -> Unit
         }
     }
 
@@ -68,17 +101,46 @@ class MovieDetailViewModel(
         refreshJob?.cancel()
         refreshState.value = RefreshState(isRefreshing = true)
         refreshJob = viewModelScope.launch {
-            val result = refreshMovieDetail(movieId)
+            val result = movieRepository.refreshMovieDetail(movieId)
             refreshState.value = RefreshState(isRefreshing = false, error = result.exceptionOrNull()?.toUiError())
+        }
+    }
+
+    private fun loadShowtimes(forceRefresh: Boolean) {
+        showtimesJob?.cancel()
+        showtimes.value = ShowtimesUiState.Loading
+        showtimesJob = viewModelScope.launch {
+            // The search needs the title, which comes from the cached movie.
+            val title = movieRepository.observeMovieDetail(movieId).filterNotNull().first().title
+            showtimes.value = getNearbyShowtimes(movieId, title, forceRefresh).fold(
+                onSuccess = { it.toUiState() },
+                onFailure = { it.toLocationUiState() },
+            )
         }
     }
 
     private fun toggle() {
         if (uiState.value.movie == null) return
         viewModelScope.launch {
-            toggleWishlist(movieId).onFailure { error ->
+            wishlistRepository.toggle(movieId).onFailure { error ->
                 refreshState.update { it.copy(error = error.toUiError()) }
             }
         }
     }
+}
+
+internal fun ShowtimesLookup.toUiState(): ShowtimesUiState {
+    val result = showtimes
+    return when {
+        result == null && refreshError is DataError.NoConnection -> ShowtimesUiState.Offline
+        result == null -> ShowtimesUiState.Error(refreshError?.toUiError() ?: UiError.Unknown)
+        result.days.isEmpty() -> ShowtimesUiState.Empty
+        else -> ShowtimesUiState.Success(days = result.days, staleError = refreshError?.toUiError())
+    }
+}
+
+internal fun Throwable.toLocationUiState(): ShowtimesUiState = when (this) {
+    is LocationError.PermissionDenied -> ShowtimesUiState.PermissionDenied
+    is LocationError.ServicesDisabled -> ShowtimesUiState.LocationUnavailable(servicesDisabled = true)
+    else -> ShowtimesUiState.LocationUnavailable(servicesDisabled = false)
 }

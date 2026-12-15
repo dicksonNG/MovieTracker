@@ -1,5 +1,6 @@
 package com.example.movietracker.data.local
 
+import androidx.room3.AutoMigration
 import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
@@ -7,11 +8,13 @@ import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.TypeConverters
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.example.movietracker.data.local.dao.MovieDao
+import com.example.movietracker.data.local.dao.ShowtimeDao
 import com.example.movietracker.data.local.dao.WishlistDao
 import com.example.movietracker.data.local.entity.CategoryMovieEntity
 import com.example.movietracker.data.local.entity.CategorySyncEntity
 import com.example.movietracker.data.local.entity.MovieDetailEntity
 import com.example.movietracker.data.local.entity.MovieEntity
+import com.example.movietracker.data.local.entity.ShowtimeCacheEntity
 import com.example.movietracker.data.local.entity.WishlistEntity
 
 @Database(
@@ -21,18 +24,22 @@ import com.example.movietracker.data.local.entity.WishlistEntity
         MovieDetailEntity::class,
         WishlistEntity::class,
         CategorySyncEntity::class,
+        ShowtimeCacheEntity::class,
     ],
     version = AppDatabase.VERSION,
     exportSchema = true,
+    // v3 only adds `showtime_cache`, so Room can generate the migration; the wishlist is untouched.
+    autoMigrations = [AutoMigration(from = 2, to = 3)],
 )
 @TypeConverters(Converters::class)
 @ConstructedBy(AppDatabaseConstructor::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun movieDao(): MovieDao
     abstract fun wishlistDao(): WishlistDao
+    abstract fun showtimeDao(): ShowtimeDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val FILE_NAME = "movie_tracker.db"
     }
 }

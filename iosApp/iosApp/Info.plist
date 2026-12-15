@@ -6,5 +6,9 @@
 	<true/>
 	<key>TMDB_API_KEY</key>
 	<string>$(TMDB_API_KEY)</string>
+	<key>SERPAPI_API_KEY</key>
+	<string>$(SERPAPI_API_KEY)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>MovieTracker uses your approximate location to find cinemas and showtimes near you.</string>
 </dict>
 </plist>

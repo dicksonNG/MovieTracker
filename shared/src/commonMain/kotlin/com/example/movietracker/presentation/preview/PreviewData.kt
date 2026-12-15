@@ -5,6 +5,10 @@ import com.example.movietracker.domain.model.MovieCategory
 import com.example.movietracker.domain.model.MovieDetail
 import com.example.movietracker.presentation.common.UiError
 import com.example.movietracker.presentation.moviedetail.MovieDetailUiState
+import com.example.movietracker.presentation.moviedetail.ShowtimesUiState
+import com.example.movietracker.domain.model.CinemaShowtime
+import com.example.movietracker.domain.model.ShowtimeDay
+import com.example.movietracker.domain.model.ShowtimeSlot
 import com.example.movietracker.presentation.movielist.MovieListUiState
 import com.example.movietracker.presentation.wishlist.WishlistUiState
 
@@ -49,6 +53,33 @@ object PreviewData {
         movie = movieDetail.copy(hasExtendedInfo = false, runtimeMinutes = null, genres = emptyList(), tagline = null, isWishlisted = false),
         error = UiError.Offline,
     )
+    val showtimeDays: List<ShowtimeDay> = listOf(
+        ShowtimeDay(
+            dayLabel = "Wed",
+            dateLabel = "16 Dec",
+            cinemas = listOf(
+                CinemaShowtime(
+                    name = "Harbour City Cinema",
+                    address = "3/F, 30 Harbour Road, Central",
+                    distance = "450 m",
+                    link = null,
+                    slots = listOf("10:05am", "12:50pm", "3:45pm", "6:55pm", "9:45pm").map { ShowtimeSlot(it, "Standard") } +
+                        listOf("1:30pm", "8:00pm").map { ShowtimeSlot(it, "IMAX") },
+                ),
+                CinemaShowtime(
+                    name = "Peak Picturehouse",
+                    address = "Level 1, 88 Garden Road",
+                    distance = "1.2 km",
+                    link = null,
+                    slots = listOf("11:00am", "2:10pm", "7:20pm").map { ShowtimeSlot(it, "4DX") },
+                ),
+            ),
+        ),
+        ShowtimeDay(dayLabel = "Thu", dateLabel = "17 Dec", cinemas = emptyList()),
+    )
+    val showtimesSuccess = ShowtimesUiState.Success(days = showtimeDays)
+    val detailWithShowtimes = detailContent.copy(showtimes = showtimesSuccess)
+
     val detailLoading = MovieDetailUiState(movieId = 1, isRefreshing = true)
     val detailError = MovieDetailUiState(movieId = 1, error = UiError.Offline)
 

@@ -1,12 +1,14 @@
 package com.example.movietracker.presentation.moviedetail
 
 import com.example.movietracker.domain.model.DataError
-import com.example.movietracker.domain.usecase.GetMovieDetailUseCase
-import com.example.movietracker.domain.usecase.ObserveIsWishlistedUseCase
-import com.example.movietracker.domain.usecase.RefreshMovieDetailUseCase
-import com.example.movietracker.domain.usecase.ToggleWishlistUseCase
 import com.example.movietracker.presentation.common.UiError
+import com.example.movietracker.domain.model.LocationError
+import com.example.movietracker.domain.model.ShowtimesLookup
+import com.example.movietracker.domain.usecase.GetNearbyShowtimesUseCase
+import com.example.movietracker.testing.FakeLocationProvider
 import com.example.movietracker.testing.FakeMovieRepository
+import com.example.movietracker.testing.FakeShowtimeRepository
+import com.example.movietracker.testing.ShowtimeFixtures
 import com.example.movietracker.testing.FakeWishlistRepository
 import com.example.movietracker.testing.MainDispatcherTest
 import com.example.movietracker.testing.TestData
@@ -17,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -26,14 +29,18 @@ class MovieDetailViewModelTest : MainDispatcherTest() {
     private val movieId = 7
     private val movieRepo = FakeMovieRepository()
     private val wishlistRepo = FakeWishlistRepository()
+    // Permission starts "not asked yet", like a fresh install.
+    private val location = FakeLocationProvider(permissionGranted = false)
+    private val showtimeRepo = FakeShowtimeRepository()
 
     private fun createViewModel() = MovieDetailViewModel(
         movieId = movieId,
-        getMovieDetail = GetMovieDetailUseCase(movieRepo),
-        observeIsWishlisted = ObserveIsWishlistedUseCase(wishlistRepo),
-        refreshMovieDetail = RefreshMovieDetailUseCase(movieRepo),
-        toggleWishlist = ToggleWishlistUseCase(wishlistRepo),
+        movieRepository = movieRepo,
+        wishlistRepository = wishlistRepo,
+        getNearbyShowtimes = GetNearbyShowtimesUseCase(location, showtimeRepo),
     )
+
+    private fun showtimes(viewModel: MovieDetailViewModel) = viewModel.uiState.value.showtimes
 
     private fun TestScope.subscribe(viewModel: MovieDetailViewModel) {
         backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
@@ -121,4 +128,161 @@ class MovieDetailViewModelTest : MainDispatcherTest() {
 
         assertFalse(viewModel.uiState.value.isWishlisted)
     }
+
+    // region Showtimes
+
+    @Test
+    fun `without permission nothing is requested until the user taps`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        assertEquals(ShowtimesUiState.Idle, showtimes(viewModel))
+        assertEquals(0, location.locationCalls, "no location read (and no prompt) on screen open")
+        assertTrue(showtimeRepo.calls.isEmpty())
+    }
+
+    @Test
+    fun `granting permission loads showtimes for the cached movie title`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        location.permissionGranted = true
+        viewModel.onAction(MovieDetailAction.LocationPermissionResult(granted = true))
+
+        val state = assertIs<ShowtimesUiState.Success>(showtimes(viewModel))
+        assertEquals("Wed", state.selectedDay.dayLabel)
+        assertEquals(TestData.detail(movieId).title, showtimeRepo.calls.single().movieTitle)
+        assertFalse(showtimeRepo.calls.single().forceRefresh, "a fresh cached search may be reused")
+    }
+
+    @Test
+    fun `permission given earlier loads showtimes automatically`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        location.permissionGranted = true
+
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        assertIs<ShowtimesUiState.Success>(showtimes(viewModel))
+    }
+
+    @Test
+    fun `denying permission shows the permission state`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        viewModel.onAction(MovieDetailAction.LocationPermissionResult(granted = false))
+
+        assertEquals(ShowtimesUiState.PermissionDenied, showtimes(viewModel))
+        assertTrue(showtimeRepo.calls.isEmpty())
+    }
+
+    @Test
+    fun `coming back from Settings with permission on loads without another tap`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+        viewModel.onAction(MovieDetailAction.LocationPermissionResult(granted = false))
+
+        viewModel.onAction(MovieDetailAction.ScreenResumed) // still denied: nothing happens
+        assertEquals(ShowtimesUiState.PermissionDenied, showtimes(viewModel))
+
+        location.permissionGranted = true // user flipped it on in Settings
+        viewModel.onAction(MovieDetailAction.ScreenResumed)
+
+        assertIs<ShowtimesUiState.Success>(showtimes(viewModel))
+    }
+
+    @Test
+    fun `location services off is reported separately`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        location.permissionGranted = true
+        location.location = Result.failure(LocationError.ServicesDisabled())
+
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        assertEquals(ShowtimesUiState.LocationUnavailable(servicesDisabled = true), showtimes(viewModel))
+    }
+
+    @Test
+    fun `offline with nothing cached shows the offline state`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        location.permissionGranted = true
+        showtimeRepo.result = ShowtimesLookup(showtimes = null, refreshError = DataError.NoConnection())
+
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        assertEquals(ShowtimesUiState.Offline, showtimes(viewModel))
+    }
+
+    @Test
+    fun `offline with cached times shows them marked as saved`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        location.permissionGranted = true
+        showtimeRepo.result = ShowtimesLookup(ShowtimeFixtures.showtimes(), refreshError = DataError.NoConnection())
+
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        val state = assertIs<ShowtimesUiState.Success>(showtimes(viewModel))
+        assertEquals(UiError.Offline, state.staleError)
+    }
+
+    @Test
+    fun `server error with nothing cached shows an error`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        location.permissionGranted = true
+        showtimeRepo.result = ShowtimesLookup(showtimes = null, refreshError = DataError.Server(401))
+
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        assertEquals(ShowtimesUiState.Error(UiError.Server), showtimes(viewModel))
+    }
+
+    @Test
+    fun `no cinemas nearby shows the empty state`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        location.permissionGranted = true
+        showtimeRepo.result = ShowtimesLookup(ShowtimeFixtures.showtimes().copy(days = emptyList()), refreshError = null)
+
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        assertEquals(ShowtimesUiState.Empty, showtimes(viewModel))
+    }
+
+    @Test
+    fun `selecting a day switches the cinemas shown and ignores bad indexes`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        location.permissionGranted = true
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        viewModel.onAction(MovieDetailAction.SelectShowtimeDay(1))
+        assertEquals("Thu", assertIs<ShowtimesUiState.Success>(showtimes(viewModel)).selectedDay.dayLabel)
+
+        viewModel.onAction(MovieDetailAction.SelectShowtimeDay(9))
+        assertEquals(1, assertIs<ShowtimesUiState.Success>(showtimes(viewModel)).selectedDayIndex)
+    }
+
+    @Test
+    fun `refresh button forces a new search`() = runTest {
+        movieRepo.setCachedDetail(movieId, TestData.detail(movieId))
+        location.permissionGranted = true
+        val viewModel = createViewModel()
+        subscribe(viewModel)
+
+        viewModel.onAction(MovieDetailAction.RefreshShowtimes)
+
+        assertEquals(listOf(false, true), showtimeRepo.calls.map { it.forceRefresh })
+    }
+
+    // endregion
 }
